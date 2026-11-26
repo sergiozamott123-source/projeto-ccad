@@ -21,16 +21,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { lerPlanilhaEmLotes, type LoteDetectado, type AvisoPlanilha } from '@/lib/parsePlanilhaEmLotes'
 import { avisoIgnoraLinha, sugerirAvaliador, textoDoAviso } from '@/lib/distribuicaoCaixas'
 import { CepasParaEmitir } from '@/components/CepasParaEmitir'
-
-// Dados devolvidos por `buscar_caixa_por_numero_fisico` quando aquele número
-// de caixa já existe no sistema.
-interface CaixaExistenteInfo {
-  caixa_id: string
-  numero_sistema: string
-  status: string
-  data_entrega: string | null
-  avaliador_nome: string | null
-}
+import { CaixaJaEnviadaCard, type CaixaExistenteInfo } from '@/components/CaixaJaEnviadaCard'
 
 interface LoteConferencia extends LoteDetectado {
   avaliadorIdSelecionado: string
@@ -469,22 +460,18 @@ export function DistribuicaoCaixasPage() {
                 Precisam da sua atenção ({duplicados.length + semAvaliador.length})
               </h2>
               <div className="space-y-2">
-                {duplicados.map(l => {
-                  const info = l.duplicado as CaixaExistenteInfo
-                  return (
-                    <div key={l.numeroFisico} className="flex gap-3 rounded-lg border border-red-200 bg-red-50/60 px-4 py-3">
-                      <XCircle size={20} className="mt-0.5 shrink-0 text-red-600" />
-                      <div className="text-sm">
-                        <p className="font-semibold text-gray-900">Caixa {l.numeroFisico} · {l.processos.length} processo{l.processos.length === 1 ? '' : 's'}</p>
-                        <p className="mt-0.5 text-gray-700">
-                          Esta caixa <strong>já foi enviada</strong> em {dataBr(info.data_entrega)} (código {info.numero_sistema}
-                          {info.avaliador_nome ? `, para ${info.avaliador_nome}` : ''}). Para não duplicar,{' '}
-                          <strong>ela não será enviada de novo</strong>. Confira se o número da caixa na planilha está certo.
-                        </p>
-                      </div>
-                    </div>
-                  )
-                })}
+                {duplicados.map(l => (
+                  <CaixaJaEnviadaCard
+                    key={l.numeroFisico}
+                    numeroFisico={l.numeroFisico}
+                    processosPlanilha={l.processos}
+                    info={l.duplicado as CaixaExistenteInfo}
+                    onAtualizado={() => {
+                      qc.invalidateQueries({ queryKey: ['requisicoes-avaliacao'] })
+                      qc.invalidateQueries({ queryKey: ['setores-disponiveis'] })
+                    }}
+                  />
+                ))}
                 {semAvaliador.map(l => {
                   const sugestao = l.avaliadorBruto ? sugerirAvaliador(l.avaliadorBruto, avaliadores ?? []) : null
                   const motivo =
