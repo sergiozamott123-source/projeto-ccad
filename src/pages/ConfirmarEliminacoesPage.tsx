@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle, CheckCircle2, Clock, Undo2, ChevronDown, ChevronUp, PencilLine, History, CheckSquare, BookOpen, AlertTriangle } from 'lucide-react'
+import { CheckCircle, CheckCircle2, Clock, Undo2, ChevronDown, ChevronUp, PencilLine, History, CheckSquare, BookOpen, AlertTriangle, Printer } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import { format, startOfDay } from 'date-fns'
@@ -9,6 +9,8 @@ import { TtdCodigoPicker } from '@/components/TtdCodigoPicker'
 import { PainelTtd } from '@/components/PainelTtd'
 import { DecisaoBadge } from '@/components/badges/DecisaoBadges'
 import { descreverDespacho, ROTULO_SITUACAO } from '@/lib/despachoAvaliacao'
+import { CaixaEtiquetaBadge } from '@/components/CaixaEtiquetaBadge'
+import { gerarListaLocalizacao } from '@/lib/listaLocalizacaoConferencia'
 import clsx from 'clsx'
 
 type HistoricoDevolucao = {
@@ -17,7 +19,7 @@ type HistoricoDevolucao = {
   motivo_devolucao: string | null
   confirmado_em: string | null
   created_at: string
-  processo: { numero_documento: string; caixa: { numero: string } | null } | null
+  processo: { numero_documento: string; caixa: { numero: string; numero_fisico: string | null } | null } | null
   avaliador: { nome: string } | null
   devolvido_por: { nome: string } | null
   proximo: { status: Avaliacao['status']; created_at: string } | null
@@ -31,7 +33,8 @@ type AvaliacaoFila = Avaliacao & {
     interessado: string | null
     data_ultima_movimentacao: string | null
     sem_data_ultima_movimentacao: boolean
-    caixa: { numero: string } | null
+    created_at: string
+    caixa: { id: string; numero: string; numero_fisico: string | null; setor: string | null } | null
     ttd: TtdCodigo | null
   }
   avaliador: { nome: string } | null
@@ -166,7 +169,7 @@ export function ConfirmarEliminacoesPage() {
     queryFn: async () => {
       let query = supabase
         .from('avaliacoes')
-        .select('*, processo:processo_id(numero_documento, ano_producao, assunto_processo, interessado, data_ultima_movimentacao, sem_data_ultima_movimentacao, caixa:caixa_id(numero), ttd:ttd_codigo_id(*)), avaliador:avaliado_por(nome)')
+        .select('*, processo:processo_id(numero_documento, ano_producao, assunto_processo, interessado, data_ultima_movimentacao, sem_data_ultima_movimentacao, created_at, caixa:caixa_id(id, numero, numero_fisico, setor), ttd:ttd_codigo_id(*)), avaliador:avaliado_por(nome)')
         .eq('status', 'aguardando_confirmacao')
         .order('created_at', { ascending: true })
 
@@ -213,7 +216,7 @@ export function ConfirmarEliminacoesPage() {
     queryFn: async () => {
       let query = supabase
         .from('avaliacoes')
-        .select('id, processo_id, motivo_devolucao, confirmado_em, created_at, processo:processo_id(numero_documento, caixa:caixa_id(numero)), avaliador:avaliado_por(nome), devolvido_por:confirmado_por(nome)')
+        .select('id, processo_id, motivo_devolucao, confirmado_em, created_at, processo:processo_id(numero_documento, caixa:caixa_id(numero, numero_fisico)), avaliador:avaliado_por(nome), devolvido_por:confirmado_por(nome)')
         .eq('status', 'devolvida')
         .order('confirmado_em', { ascending: false })
         .limit(50)
@@ -410,6 +413,33 @@ export function ConfirmarEliminacoesPage() {
 
   if (!profile) return null
 
+  // Lista para o Protocolo (PDF): processos desta fila, agrupados pela
+  // caixa física (número da etiqueta), para localizar os processos físicos.
+  const [gerandoLista, setGerandoLista] = useState(false)
+  async function imprimirListaProtocolo() {
+    const lista = pendentes ?? []
+    if (!lista.length) return
+    setGerandoLista(true)
+    try {
+      await gerarListaLocalizacao(
+        lista.map(p => ({
+          numeroDocumento: p.processo?.numero_documento ?? '—',
+          anoProducao: p.processo?.ano_producao ?? null,
+          assunto: p.processo?.assunto_processo ?? null,
+          codigoTtd: p.processo?.ttd?.codigo ?? null,
+          avaliador: p.avaliador?.nome ?? null,
+          criadoEm: p.processo?.created_at ?? null,
+          pendenteDeData: pendenteDeData(p),
+          caixa: p.processo?.caixa ?? null,
+        })),
+      )
+    } catch {
+      setErroAcao('Não foi possível gerar a lista para o Protocolo. Tente de novo; se continuar, avise a Coordenação.')
+    } finally {
+      setGerandoLista(false)
+    }
+  }
+
   return (
     <div className={clsx(modoConferencia && 'lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start lg:gap-5')}>
     <div className="space-y-5 min-w-0">
@@ -424,13 +454,24 @@ export function ConfirmarEliminacoesPage() {
               : podeVerTudo ? 'Todas as eliminações pendentes de conferência.' : 'Eliminações pendentes da sua equipe.'}
           </p>
         </div>
-        <button
-          type="button"
-          className={clsx('btn-secondary text-sm', modoConferencia && 'lg:hidden')}
-          onClick={() => setTtdAberta(true)}
-        >
-          <BookOpen size={14} /> Consultar TTD
-        </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            className="btn-secondary text-sm"
+            disabled={!(pendentes ?? []).length || gerandoLista}
+            title="Uma folha por caixa física, pelo número da etiqueta, com os processos a localizar no Protocolo"
+            onClick={imprimirListaProtocolo}
+          >
+            <Printer size={14} /> {gerandoLista ? 'Gerando lista…' : 'Lista para o Protocolo'}
+          </button>
+          <button
+            type="button"
+            className={clsx('btn-secondary text-sm', modoConferencia && 'lg:hidden')}
+            onClick={() => setTtdAberta(true)}
+          >
+            <BookOpen size={14} /> Consultar TTD
+          </button>
+        </div>
       </div>
 
       {erroAcao && (
@@ -572,7 +613,7 @@ export function ConfirmarEliminacoesPage() {
                     <div className="flex items-center gap-2 flex-wrap mb-0.5">
                       <span className="font-mono font-semibold text-gray-900 text-sm">{p.processo?.numero_documento}</span>
                       <DecisaoBadge destino={p.processo?.ttd?.destinacao_final ?? 'Eliminação'} />
-                      {p.processo?.caixa && <span className="text-xs text-gray-500">Caixa {p.processo.caixa.numero}</span>}
+                      <CaixaEtiquetaBadge caixa={p.processo?.caixa} />
                     </div>
                     {p.processo?.assunto_processo && (
                       <p className="text-sm text-gray-600 truncate max-w-md">{p.processo.assunto_processo}</p>
@@ -755,7 +796,7 @@ export function ConfirmarEliminacoesPage() {
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap mb-0.5">
                           <span className="font-mono font-semibold text-gray-900 text-sm">{h.processo?.numero_documento}</span>
-                          {h.processo?.caixa && <span className="text-xs text-gray-500">Caixa {h.processo.caixa.numero}</span>}
+                          <CaixaEtiquetaBadge caixa={h.processo?.caixa} />
                         </div>
                         <p className="text-xs text-gray-500">
                           Avaliado por {h.avaliador?.nome ?? '—'} · devolvido por {h.devolvido_por?.nome ?? '—'}
