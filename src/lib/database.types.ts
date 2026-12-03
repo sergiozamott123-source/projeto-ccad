@@ -179,6 +179,13 @@ export interface Processo {
   observacao_intake: string | null
   data_ultima_movimentacao: string | null
   sem_data_ultima_movimentacao: boolean
+  // Fase 22 — conferência do último despacho pelo avaliador. Nulo =
+  // ainda não conferido (dado do Protocolo/planilha ou legado).
+  despacho_situacao: 'data' | 'sem_data' | 'outros' | null
+  despacho_precisao: 'dia' | 'mes' | 'ano' | null
+  despacho_justificativa: string | null
+  despacho_conferido_por: string | null
+  despacho_conferido_em: string | null
   requer_revisao_manual: boolean
   potencial_expositivo: boolean
   status_emprestimo: StatusEmprestimoProcesso
@@ -210,6 +217,11 @@ export interface Avaliacao {
   confirmado_em: string | null
   pilar_id: string | null
   codigo_original_id: string | null
+  // Fase 22 — o que o avaliador informou sobre o último despacho.
+  despacho_situacao: 'data' | 'sem_data' | 'outros' | null
+  despacho_data: string | null
+  despacho_precisao: 'dia' | 'mes' | 'ano' | null
+  despacho_justificativa: string | null
   created_at: string
   processo?: Processo
   avaliador?: Usuario
