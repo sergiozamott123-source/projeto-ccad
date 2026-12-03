@@ -13,6 +13,8 @@ import { useCaixasParaDevolver, useCorrecoesDaCoordenacao } from '@/lib/caixasAv
 import { PainelTtd } from '@/components/PainelTtd'
 import { useDevolvidosDoAvaliador, totalDevolvidos, type CaixaComDevolvidos } from '@/lib/devolvidosAvaliador'
 import clsx from 'clsx'
+import { DespachoPasso } from '@/components/DespachoPasso'
+import { DESPACHO_VAZIO, despachoInicial, validarDespacho, type DespachoForm } from '@/lib/despachoAvaliacao'
 
 // Uma avaliação já "resolve" o processo (não precisa mais avaliar) se ela
 // ainda está válida — aguardando confirmação ou já confirmada. Se a única
@@ -189,6 +191,8 @@ export function AvaliacaoProcessosCard() {
   })
   const [ttdSearch, setTtdSearch] = useState('')
   const [selectedTtd, setSelectedTtd] = useState<TtdCodigo | null>(null)
+  // Fase 22 — data do último despacho, obrigatória para concluir a avaliação.
+  const [despacho, setDespacho] = useState<DespachoForm>(DESPACHO_VAZIO)
   const [showDropdown, setShowDropdown] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
 
@@ -356,6 +360,15 @@ export function AvaliacaoProcessosCard() {
   }, [focoProcessoId, caixaInfo])
 
   useEffect(() => {
+    setDespacho(atual ? despachoInicial(atual) : DESPACHO_VAZIO)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [atual?.id])
+
+  const despachoCheck = atual ? validarDespacho(despacho, atual.ano_producao ?? null) : null
+  const despachoOk = despachoCheck && 'ok' in despachoCheck ? despachoCheck.ok : null
+  const despachoErro = despachoCheck && 'erro' in despachoCheck ? despachoCheck.erro : null
+
+  useEffect(() => {
     if (atual?.ttd) {
       setSelectedTtd(atual.ttd)
       setTtdSearch(`${atual.ttd.codigo} — ${atual.ttd.assunto}`)
@@ -411,18 +424,32 @@ export function AvaliacaoProcessosCard() {
   const salvar = useMutation({
     mutationFn: async () => {
       if (!atual || !selectedTtd || !profile) return null
-      if (atual.ttd_codigo_id !== selectedTtd.id) {
-        const { error: e1 } = await supabase
-          .from('processos')
-          .update({ ttd_codigo_id: selectedTtd.id, requer_revisao_manual: false })
-          .eq('id', atual.id)
-        if (e1) throw e1
+      // Fase 22: sem a data do último despacho (ou a explicação) não conclui.
+      if (!despachoOk) throw new Error(despachoErro ?? 'Informe a data do último despacho.')
+      const atualizacao: Record<string, unknown> = {
+        data_ultima_movimentacao: despachoOk.data,
+        sem_data_ultima_movimentacao: despachoOk.situacao !== 'data',
+        despacho_situacao: despachoOk.situacao,
+        despacho_precisao: despachoOk.precisao,
+        despacho_justificativa: despachoOk.justificativa,
+        despacho_conferido_por: profile.id,
+        despacho_conferido_em: new Date().toISOString(),
       }
+      if (atual.ttd_codigo_id !== selectedTtd.id) {
+        atualizacao.ttd_codigo_id = selectedTtd.id
+        atualizacao.requer_revisao_manual = false
+      }
+      const { error: e1 } = await supabase.from('processos').update(atualizacao).eq('id', atual.id)
+      if (e1) throw e1
       const { error: e2 } = await supabase.from('avaliacoes').insert({
         processo_id: atual.id,
         avaliado_por: profile.id,
         decisao: selectedTtd.destinacao_final,
         pilar_id: profile.pilar_id,
+        despacho_situacao: despachoOk.situacao,
+        despacho_data: despachoOk.data,
+        despacho_precisao: despachoOk.precisao,
+        despacho_justificativa: despachoOk.justificativa,
       })
       if (e2) throw e2
       return { numero: atual.numero_documento, decisao: selectedTtd.destinacao_final }
@@ -436,6 +463,7 @@ export function AvaliacaoProcessosCard() {
       qc.invalidateQueries({ queryKey: ['avaliacao-devolucao'] })
       setSelectedTtd(null)
       setTtdSearch('')
+      setDespacho(DESPACHO_VAZIO)
       // Depois de salvar, volta a sugerir o próximo da ordem padrão — o
       // avaliador clica/busca de novo o próximo processo físico em mãos.
       setSelecionadoId(null)
@@ -760,8 +788,8 @@ export function AvaliacaoProcessosCard() {
                   {modoAvaliador ? 'Busque pelo assunto ou pelo código na tabela TTD, ao lado.' : 'Busque pelo assunto ou pelo código na tabela TTD, logo abaixo.'}
                 </div>
                 <div className="rounded-lg bg-teal-50 px-3 py-2 text-xs text-gray-700">
-                  <p className="font-semibold text-teal-700">3. Salve de novo</p>
-                  O processo volta para a Coordenação confirmar.
+                  <p className="font-semibold text-teal-700">3. Confira a data e salve</p>
+                  Confira a data do último despacho e salve. O processo volta para a Coordenação confirmar.
                 </div>
               </div>
               {(gruposDevolvidos ?? []).length > 0 && (
@@ -902,29 +930,42 @@ export function AvaliacaoProcessosCard() {
             </div>
           </div>
 
-          {/* Passo 2 — confirmar e avançar */}
+          {/* Passo 2 — data do último despacho (Fase 22) */}
+          <DespachoPasso
+            numero={2}
+            form={despacho}
+            onChange={setDespacho}
+            completo={!!despachoOk}
+            ehEliminacao={!!selectedTtd && isEliminacao(selectedTtd.destinacao_final)}
+          />
+
+          {/* Passo 3 — confirmar e avançar */}
           <div className="flex items-start gap-3 mt-4 pt-4 border-t border-gray-100">
             <span
               className={clsx(
                 'shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border mt-0.5 transition-colors',
-                selectedTtd ? 'bg-teal-500 border-teal-500 text-white' : 'bg-gray-100 border-gray-200 text-gray-500',
+                selectedTtd && despachoOk ? 'bg-teal-500 border-teal-500 text-white' : 'bg-gray-100 border-gray-200 text-gray-500',
               )}
             >
-              2
+              3
             </span>
             <div className="flex-1 min-w-0">
               <p className="font-semibold text-gray-900 text-sm mb-0.5">Confirme e avance</p>
               <p className="text-xs text-gray-500 mb-3">
-                {selectedTtd
-                  ? 'Confira o código acima e confirme para salvar esta avaliação.'
-                  : 'Escolha um código no passo 1 para liberar a confirmação.'}
+                {!selectedTtd
+                  ? 'Escolha um código no passo 1 para liberar a confirmação.'
+                  : !despachoOk
+                    ? (despachoErro ?? 'Complete o passo 2 para liberar a confirmação.')
+                    : 'Confira o código e a data acima e confirme para salvar esta avaliação.'}
               </p>
               {salvar.isError && (
-                <p className="mb-2 text-xs text-red-600">Erro ao salvar a avaliação. Tente novamente.</p>
+                <p className="mb-2 text-xs text-red-600">
+                  Erro ao salvar a avaliação. {(salvar.error as Error | null)?.message?.includes('chk_') ? 'Confira a data do último despacho e a explicação.' : 'Tente novamente.'}
+                </p>
               )}
               <button
                 className="btn-primary text-sm w-full justify-center py-2.5"
-                disabled={!selectedTtd || salvar.isPending}
+                disabled={!selectedTtd || !despachoOk || salvar.isPending}
                 onClick={() => salvar.mutate()}
               >
                 {salvar.isPending ? 'Salvando…' : 'Confirmar avaliação e ir para o próximo'} <ArrowRight size={14} />
