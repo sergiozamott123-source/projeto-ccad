@@ -8,6 +8,7 @@ import type { Avaliacao, TtdCodigo } from '@/lib/database.types'
 import { TtdCodigoPicker } from '@/components/TtdCodigoPicker'
 import { PainelTtd } from '@/components/PainelTtd'
 import { DecisaoBadge } from '@/components/badges/DecisaoBadges'
+import { descreverDespacho, ROTULO_SITUACAO } from '@/lib/despachoAvaliacao'
 import clsx from 'clsx'
 
 type HistoricoDevolucao = {
@@ -40,6 +41,43 @@ type AvaliacaoFila = Avaliacao & {
 // segurança, ou o item já mudou de estado). Antes, a tela tratava isso como
 // sucesso. Agora toda gravação confere quantas linhas mudaram de verdade.
 const NAO_GRAVADO = 'NAO_GRAVADO'
+
+// Fase 22 — sem data do último despacho, a eliminação fica pendente até a
+// Coordenação decidir item a item: não entra na confirmação em lote.
+const pendenteDeData = (p: Pick<Avaliacao, 'despacho_situacao'>) =>
+  p.despacho_situacao === 'sem_data' || p.despacho_situacao === 'outros'
+
+// Fase 22 — o que o avaliador informou sobre o último despacho.
+function DespachoInformado({ p }: { p: Avaliacao & { processo?: { data_ultima_movimentacao: string | null; sem_data_ultima_movimentacao: boolean } | null } }) {
+  if (p.despacho_situacao === 'data' && p.despacho_data) {
+    return (
+      <span className="text-gray-700">
+        {descreverDespacho({ despacho_situacao: 'data', despacho_precisao: p.despacho_precisao, data_ultima_movimentacao: p.despacho_data })}
+        <span className="text-gray-500"> · conferida pelo avaliador</span>
+        {p.despacho_justificativa && <span className="block text-gray-600">Obs.: {p.despacho_justificativa}</span>}
+      </span>
+    )
+  }
+  if (p.despacho_situacao === 'sem_data' || p.despacho_situacao === 'outros') {
+    return (
+      <span className="text-gray-700">
+        {p.despacho_situacao === 'sem_data' ? ROTULO_SITUACAO.sem_data : 'Outros'}
+        <span className="block text-gray-600">Explicação do avaliador: {p.despacho_justificativa || '—'}</span>
+      </span>
+    )
+  }
+  // Avaliação anterior à Fase 22: mostra o que veio da entrada da caixa.
+  return (
+    <span className="text-gray-700">
+      {p.processo?.sem_data_ultima_movimentacao
+        ? 'Não há data de último despacho'
+        : p.processo?.data_ultima_movimentacao
+        ? format(new Date(p.processo.data_ultima_movimentacao), 'dd/MM/yyyy')
+        : '—'}
+      <span className="text-gray-500"> · da entrada da caixa, não conferida pelo avaliador</span>
+    </span>
+  )
+}
 
 function mensagemDeErro(e: unknown): string {
   if (e instanceof Error && e.message === NAO_GRAVADO) {
@@ -95,7 +133,7 @@ export function ConfirmarEliminacoesPage() {
   }
 
   function alternarSelecionarTodos(marcar: boolean) {
-    setSelecionados(marcar ? new Set((pendentes ?? []).map(p => p.id)) : new Set())
+    setSelecionados(marcar ? new Set((pendentes ?? []).filter(p => !pendenteDeData(p)).map(p => p.id)) : new Set())
   }
 
   function abrirDevolver(id: string) {
@@ -511,10 +549,11 @@ export function ConfirmarEliminacoesPage() {
             <label className="flex items-center gap-2 py-2 px-2 text-xs text-gray-500 cursor-pointer">
               <input
                 type="checkbox"
-                checked={selecionados.size > 0 && selecionados.size === (pendentes ?? []).length}
+                checked={selecionados.size > 0 && selecionados.size === (pendentes ?? []).filter(p => !pendenteDeData(p)).length}
                 onChange={e => alternarSelecionarTodos(e.target.checked)}
               />
-              Selecionar todos os {(pendentes ?? []).length} pendente(s)
+              Selecionar todos os {(pendentes ?? []).filter(p => !pendenteDeData(p)).length} pendente(s)
+              {(pendentes ?? []).some(pendenteDeData) && ' (os pendentes de data ficam de fora: confira um a um)'}
             </label>
             {(pendentes ?? []).map(p => (
               <div key={p.id} className="py-4 px-2">
@@ -524,6 +563,8 @@ export function ConfirmarEliminacoesPage() {
                       type="checkbox"
                       className="mt-1 shrink-0"
                       checked={selecionados.has(p.id)}
+                      disabled={pendenteDeData(p)}
+                      title={pendenteDeData(p) ? 'Sem data do último despacho: confira este item individualmente' : undefined}
                       onChange={e => alternarSelecionado(p.id, e.target.checked)}
                       aria-label={`Selecionar eliminação ${p.processo?.numero_documento ?? p.id}`}
                     />
@@ -597,6 +638,12 @@ export function ConfirmarEliminacoesPage() {
                     </button>
                   </div>
 
+                  {(p.despacho_situacao === 'sem_data' || p.despacho_situacao === 'outros') && (
+                    <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-800">
+                      <AlertTriangle size={11} /> Eliminação pendente de data: o avaliador não encontrou a data do último despacho
+                    </p>
+                  )}
+
                   {expandidoId === p.id && (
                     <div className="mt-2.5 pt-2.5 border-t border-gray-200 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5">
                       <div>
@@ -616,14 +663,8 @@ export function ConfirmarEliminacoesPage() {
                         <span className="text-gray-700">{p.processo?.interessado || '—'}</span>
                       </div>
                       <div>
-                        <span className="text-gray-500">Última movimentação: </span>
-                        <span className="text-gray-700">
-                          {p.processo?.sem_data_ultima_movimentacao
-                            ? 'Não há data de último despacho'
-                            : p.processo?.data_ultima_movimentacao
-                            ? format(new Date(p.processo.data_ultima_movimentacao), 'dd/MM/yyyy')
-                            : '—'}
-                        </span>
+                        <span className="text-gray-500">Último despacho: </span>
+                        <DespachoInformado p={p} />
                       </div>
                     </div>
                   )}
