@@ -15,6 +15,7 @@ import { DonutChart } from '@/components/charts/DonutChart'
 import { buscarDesempenhoAvaliadores } from '@/lib/desempenhoAvaliadores'
 import { COR } from '@/lib/coresCcad'
 import { QuadroQuemFalta } from '@/components/QuadroQuemFalta'
+import { PainelRitmoAvaliacoes } from '@/components/PainelRitmoAvaliacoes'
 import { useRelatoriosDaEquipe } from '@/lib/relatoriosEquipe'
 import { DIA_PRAZO, faseDoPrazo, mesPorExtenso } from '@/lib/prazoRelatorio'
 import { DIGITALIZACAO_EM_PAUSA, pilarEmPausa, soPilaresAtivos } from '@/lib/pilaresEmPausa'
@@ -835,6 +836,9 @@ export function DashboardPage() {
                     ))}
                   </div>
                 </div>
+
+                {/* Ritmo das avaliações por mês/semana (04/12/2026) */}
+                <PainelRitmoAvaliacoes />
 
                 <div className="card p-5">
                   <h3 className="font-semibold text-gray-900 text-sm mb-0.5">Desempenho por avaliador</h3>
