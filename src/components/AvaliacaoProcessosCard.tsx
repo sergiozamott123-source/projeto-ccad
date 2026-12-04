@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { numeroComAno } from '@/lib/numeroProcesso'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Search, ArrowRight, Clock, List, X, Check, CheckCircle2, FileSignature, Undo2, BookOpen, PackageCheck, PencilLine } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
@@ -398,12 +399,12 @@ export function AvaliacaoProcessosCard() {
     queryFn: async () => {
       const { data } = await supabase
         .from('avaliacoes')
-        .select('*, processo:processo_id(numero_documento)')
+        .select('*, processo:processo_id(numero_documento, ano_producao)')
         .eq('avaliado_por', profile!.id)
         .gte('created_at', hoje)
         .order('created_at', { ascending: false })
         .limit(5)
-      return (data ?? []) as (Avaliacao & { processo: { numero_documento: string } })[]
+      return (data ?? []) as (Avaliacao & { processo: { numero_documento: string; ano_producao: number | null } })[]
     },
     enabled: !!profile?.id,
   })
@@ -452,7 +453,7 @@ export function AvaliacaoProcessosCard() {
         despacho_justificativa: despachoOk.justificativa,
       })
       if (e2) throw e2
-      return { numero: atual.numero_documento, decisao: selectedTtd.destinacao_final }
+      return { numero: numeroComAno(atual.numero_documento, atual.ano_producao), decisao: selectedTtd.destinacao_final }
     },
     onSuccess: (resultado) => {
       qc.invalidateQueries({ queryKey: ['avaliacao-caixa', caixaBusca] })
@@ -766,7 +767,7 @@ export function AvaliacaoProcessosCard() {
                   <Undo2 size={11} /> Devolvido pela Coordenação
                 </span>
                 <span className="text-xs text-gray-500">
-                  Processo {atual.numero_documento}
+                  Processo {numeroComAno(atual.numero_documento, atual.ano_producao)}
                   {(() => {
                     const por = Array.isArray(devolucao.devolvido_por) ? devolucao.devolvido_por[0] : devolucao.devolvido_por
                     const quando = devolucao.confirmado_em ?? devolucao.created_at
@@ -804,7 +805,7 @@ export function AvaliacaoProcessosCard() {
           <div className="bg-gray-50 rounded-lg p-3 mb-4">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500 mb-1.5">
               <span>
-                Processo <strong className="font-mono text-gray-800">{atual.numero_documento}</strong>
+                Processo <strong className="font-mono text-gray-800">{numeroComAno(atual.numero_documento, atual.ano_producao)}</strong>
                 {' '}· {atual.ano_producao ?? '—'}{atual.ano_producao_complemento ?? ''}
               </span>
               {atual.interessado && (
@@ -1053,7 +1054,7 @@ export function AvaliacaoProcessosCard() {
                   >
                     {isDone ? <Check size={11} /> : i + 1}
                   </span>
-                  <span className="font-mono text-gray-600 shrink-0">{p.numero_documento}</span>
+                  <span className="font-mono text-gray-600 shrink-0">{numeroComAno(p.numero_documento, p.ano_producao)}</span>
                   <span className="text-gray-500 truncate flex-1">{p.assunto_processo || '—'}</span>
                   {!isDone && idsDevolvidos.has(p.id) && (
                     <span className="shrink-0 inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-800">
@@ -1083,7 +1084,7 @@ export function AvaliacaoProcessosCard() {
           <div className="space-y-1.5">
             {(avaliadosHoje ?? []).map(a => (
               <div key={a.id} className="flex items-center gap-3 text-xs">
-                <span className="font-mono text-gray-500 w-20 shrink-0">{a.processo?.numero_documento}</span>
+                <span className="font-mono text-gray-500 w-24 shrink-0">{numeroComAno(a.processo?.numero_documento, a.processo?.ano_producao)}</span>
                 <span className="w-32 shrink-0"><DecisaoBadge destino={a.decisao} /></span>
                 <AvaliacaoStatusBadge status={a.status} className="shrink-0" />
                 <span className="text-gray-500 ml-auto shrink-0">{format(new Date(a.created_at), 'HH:mm')}</span>
