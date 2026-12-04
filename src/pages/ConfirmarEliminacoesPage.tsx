@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { numeroComAno } from '@/lib/numeroProcesso'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle, CheckCircle2, Clock, Undo2, ChevronDown, ChevronUp, PencilLine, History, CheckSquare, BookOpen, AlertTriangle, Printer } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
@@ -19,7 +20,7 @@ type HistoricoDevolucao = {
   motivo_devolucao: string | null
   confirmado_em: string | null
   created_at: string
-  processo: { numero_documento: string; caixa: { numero: string; numero_fisico: string | null } | null } | null
+  processo: { numero_documento: string; ano_producao: number | null; caixa: { numero: string; numero_fisico: string | null } | null } | null
   avaliador: { nome: string } | null
   devolvido_por: { nome: string } | null
   proximo: { status: Avaliacao['status']; created_at: string } | null
@@ -216,7 +217,7 @@ export function ConfirmarEliminacoesPage() {
     queryFn: async () => {
       let query = supabase
         .from('avaliacoes')
-        .select('id, processo_id, motivo_devolucao, confirmado_em, created_at, processo:processo_id(numero_documento, caixa:caixa_id(numero, numero_fisico)), avaliador:avaliado_por(nome), devolvido_por:confirmado_por(nome)')
+        .select('id, processo_id, motivo_devolucao, confirmado_em, created_at, processo:processo_id(numero_documento, ano_producao, caixa:caixa_id(numero, numero_fisico)), avaliador:avaliado_por(nome), devolvido_por:confirmado_por(nome)')
         .eq('status', 'devolvida')
         .order('confirmado_em', { ascending: false })
         .limit(50)
@@ -265,7 +266,7 @@ export function ConfirmarEliminacoesPage() {
     onSuccess: (_data, p) => {
       invalidar()
       alternarSelecionado(p.id, false)
-      mostrarAviso(`Confirmado: processo ${p.processo?.numero_documento ?? ''}.`)
+      mostrarAviso(`Confirmado: processo ${numeroComAno(p.processo?.numero_documento, p.processo?.ano_producao)}.`)
     },
   })
 
@@ -354,7 +355,7 @@ export function ConfirmarEliminacoesPage() {
       setCorrigindoId(null)
       setNovoTtd(null)
       alternarSelecionado(avaliacao.id, false)
-      mostrarAviso(`Código corrigido para ${ttd.codigo} e confirmado: processo ${avaliacao.processo?.numero_documento ?? ''}.`)
+      mostrarAviso(`Código corrigido para ${ttd.codigo} e confirmado: processo ${numeroComAno(avaliacao.processo?.numero_documento, avaliacao.processo?.ano_producao)}.`)
     },
   })
 
@@ -423,7 +424,7 @@ export function ConfirmarEliminacoesPage() {
     try {
       await gerarListaLocalizacao(
         lista.map(p => ({
-          numeroDocumento: p.processo?.numero_documento ?? '—',
+          numeroDocumento: numeroComAno(p.processo?.numero_documento, p.processo?.ano_producao),
           anoProducao: p.processo?.ano_producao ?? null,
           assunto: p.processo?.assunto_processo ?? null,
           codigoTtd: p.processo?.ttd?.codigo ?? null,
@@ -607,11 +608,11 @@ export function ConfirmarEliminacoesPage() {
                       disabled={pendenteDeData(p)}
                       title={pendenteDeData(p) ? 'Sem data do último despacho: confira este item individualmente' : undefined}
                       onChange={e => alternarSelecionado(p.id, e.target.checked)}
-                      aria-label={`Selecionar eliminação ${p.processo?.numero_documento ?? p.id}`}
+                      aria-label={`Selecionar eliminação ${p.processo ? numeroComAno(p.processo.numero_documento, p.processo.ano_producao) : p.id}`}
                     />
                     <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap mb-0.5">
-                      <span className="font-mono font-semibold text-gray-900 text-sm">{p.processo?.numero_documento}</span>
+                      <span className="font-mono font-semibold text-gray-900 text-sm">{numeroComAno(p.processo?.numero_documento, p.processo?.ano_producao)}</span>
                       <DecisaoBadge destino={p.processo?.ttd?.destinacao_final ?? 'Eliminação'} />
                       <CaixaEtiquetaBadge caixa={p.processo?.caixa} />
                     </div>
@@ -724,7 +725,7 @@ export function ConfirmarEliminacoesPage() {
                       <button
                         className="btn-danger text-xs py-1.5 px-3"
                         disabled={!motivo.trim() || devolver.isPending}
-                        onClick={() => devolver.mutate({ id: p.id, motivo: motivo.trim(), numero: p.processo?.numero_documento })}
+                        onClick={() => devolver.mutate({ id: p.id, motivo: motivo.trim(), numero: numeroComAno(p.processo?.numero_documento, p.processo?.ano_producao) })}
                       >
                         Enviar devolução
                       </button>
@@ -795,7 +796,7 @@ export function ConfirmarEliminacoesPage() {
                     <div className="flex items-start justify-between gap-3 flex-wrap">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap mb-0.5">
-                          <span className="font-mono font-semibold text-gray-900 text-sm">{h.processo?.numero_documento}</span>
+                          <span className="font-mono font-semibold text-gray-900 text-sm">{numeroComAno(h.processo?.numero_documento, h.processo?.ano_producao)}</span>
                           <CaixaEtiquetaBadge caixa={h.processo?.caixa} />
                         </div>
                         <p className="text-xs text-gray-500">

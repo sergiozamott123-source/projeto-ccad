@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { numeroComAno } from '@/lib/numeroProcesso'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { PackageCheck, ChevronDown, ChevronUp, AlertTriangle, Boxes, MapPin } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
@@ -26,6 +27,7 @@ import clsx from 'clsx'
 type ProcessoPoco = {
   id: string
   numero_documento: string
+  ano_producao: number | null
   assunto_processo: string | null
   ttd: { codigo: string; assunto: string } | null
   avaliacoes: { decisao: string; status: string }[]
@@ -66,7 +68,7 @@ export function ConferenciaCaixasPage() {
       const { data, error } = await supabase
         .from('caixas')
         .select(
-          '*, processos!caixa_final_id(id, numero_documento, assunto_processo, ttd:ttd_codigo_id(codigo, assunto), avaliacoes(decisao, status))',
+          '*, processos!caixa_final_id(id, numero_documento, ano_producao, assunto_processo, ttd:ttd_codigo_id(codigo, assunto), avaliacoes(decisao, status))',
         )
         .eq('tipo', 'final')
         .eq('status', 'em_construcao')
@@ -243,7 +245,7 @@ export function ConferenciaCaixasPage() {
                         return (
                           <div key={proc.id} className="px-3 py-2 text-xs flex items-center justify-between gap-2 flex-wrap">
                             <div className="min-w-0">
-                              <span className="font-mono font-semibold text-gray-800">{proc.numero_documento}</span>
+                              <span className="font-mono font-semibold text-gray-800">{numeroComAno(proc.numero_documento, proc.ano_producao)}</span>
                               {proc.assunto_processo && <span className="text-gray-500 ml-2 truncate">{proc.assunto_processo}</span>}
                             </div>
                             <div className="flex items-center gap-2 shrink-0">

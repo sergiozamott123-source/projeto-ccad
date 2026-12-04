@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { numeroComAno } from '@/lib/numeroProcesso'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { carregarModeloDocumento, setorCcad } from '@/lib/pdfCcad'
@@ -192,7 +193,7 @@ function ModalSolicitarEmprestimo({
               <FileSignature size={18} className="text-navy-600" /> Solicitar Empréstimo
             </h2>
             <p className="text-xs text-gray-500 mt-0.5">
-              Processo {processo.numero_documento} — Caixa {processo.caixa?.numero ?? '—'}
+              Processo {numeroComAno(processo.numero_documento, processo.ano_producao)} — Caixa {processo.caixa?.numero ?? '—'}
             </p>
           </div>
           <button type="button" onClick={onClose} className="text-gray-400 hover:text-gray-600">
@@ -297,7 +298,7 @@ function ModalRegistrarDevolucao({
               <Undo2 size={18} className="text-navy-600" /> Registrar Devolução
             </h2>
             <p className="text-xs text-gray-500 mt-0.5">
-              Processo {processo.numero_documento} — Caixa {processo.caixa?.numero ?? '—'}
+              Processo {numeroComAno(processo.numero_documento, processo.ano_producao)} — Caixa {processo.caixa?.numero ?? '—'}
             </p>
           </div>
           <button type="button" onClick={onClose} className="text-gray-400 hover:text-gray-600">
@@ -396,7 +397,7 @@ function ModalProrrogarPrazo({
               <CalendarClock size={18} className="text-navy-600" /> Prorrogar Prazo
             </h2>
             <p className="text-xs text-gray-500 mt-0.5">
-              Processo {processo.numero_documento} — {emprestimo.solicitante_nome}
+              Processo {numeroComAno(processo.numero_documento, processo.ano_producao)} — {emprestimo.solicitante_nome}
             </p>
           </div>
           <button type="button" onClick={onClose} className="text-gray-400 hover:text-gray-600">
@@ -607,7 +608,7 @@ export function BuscaProcessosPage() {
               <div key={p.id} className="card p-4 flex items-start gap-4">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap mb-1">
-                    <span className="font-mono text-sm font-semibold text-gray-900">{p.numero_documento}</span>
+                    <span className="font-mono text-sm font-semibold text-gray-900">{numeroComAno(p.numero_documento, p.ano_producao)}</span>
                     <span className="text-xs px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 font-medium">{p.interessado}</span>
                     <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 inline-flex items-center gap-1">
                       <DataIcon />
