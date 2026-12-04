@@ -72,11 +72,10 @@ export async function gerarListaLocalizacao(itens: ItemParaLocalizar[]): Promise
     y = M.paragrafo(doc, detalhes, y - 3, { tamanho: 8.5, alinhamento: 'left', cor: '#4A5A6B' })
     y = await tabelaComQuebra(
       doc,
-      ['Nº', 'Processo', 'Ano', 'Assunto', 'Código TTD', 'Avaliador', 'Localizado'],
+      ['Nº', 'Processo (nº/ano)', 'Assunto', 'Código TTD', 'Avaliador', 'Localizado'],
       g.itens.map((it, k) => [
         String(k + 1),
         it.numeroDocumento + (it.pendenteDeData ? ' *' : ''),
-        it.anoProducao ? String(it.anoProducao) : '—',
         cortar(it.assunto, 90),
         it.codigoTtd ?? '—',
         cortar(it.avaliador, 28),
