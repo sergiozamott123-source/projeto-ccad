@@ -11,6 +11,9 @@ import { isEliminacao, DecisaoBadge, AvaliacaoStatusBadge } from '@/components/b
 import { QuadroDevolvidos } from '@/components/QuadroDevolvidos'
 import { QuadroCaixasParaDevolver, QuadroCorrigidos, FaixaAvisos, type AvisoAvaliador } from '@/components/QuadrosAvaliador'
 import { useCaixasParaDevolver, useCorrecoesDaCoordenacao } from '@/lib/caixasAvaliador'
+import { CaixaEtiquetaBadge } from '@/components/CaixaEtiquetaBadge'
+import { numeroParaLocalizar } from '@/lib/caixaEtiqueta'
+import { rotuloCaixa } from '@/lib/devolucoesCaixas'
 import { PainelTtd } from '@/components/PainelTtd'
 import { useDevolvidosDoAvaliador, totalDevolvidos, type CaixaComDevolvidos } from '@/lib/devolvidosAvaliador'
 import clsx from 'clsx'
@@ -115,12 +118,12 @@ export function AvaliacaoProcessosCard() {
     queryFn: async () => {
       const { data } = await supabase
         .from('requisicoes_avaliacao')
-        .select('*, caixa:caixa_id(numero, quantidade_declarada), criador:criado_por(nome)')
+        .select('*, caixa:caixa_id(numero, numero_fisico, setor, quantidade_declarada), criador:criado_por(nome)')
         .eq('avaliador_id', profile!.id)
         .eq('status', 'pendente')
         .order('created_at', { ascending: true })
       return (data ?? []) as (RequisicaoAvaliacao & {
-        caixa: { numero: string; quantidade_declarada: number | null } | null
+        caixa: { numero: string; numero_fisico: string | null; setor: string | null; quantidade_declarada: number | null } | null
         criador: { nome: string } | null
       })[]
     },
@@ -168,6 +171,8 @@ export function AvaliacaoProcessosCard() {
     cepaNumero: number
     cepaAno: number
     caixaNumero: string
+    /** Etiqueta + código ("72 (CX041)"), usado na declaração da CRPA. */
+    caixaRotulo: string
     qtdProcessos: number
   } | null>(null)
 
@@ -175,7 +180,7 @@ export function AvaliacaoProcessosCard() {
     mutationFn: async (p: NonNullable<typeof confirmando>) => {
       if (!profile) throw new Error('Sessão expirada — recarregue a página.')
       const cepaCodigo = `CEPA ${String(p.cepaNumero).padStart(2, '0')}/${p.cepaAno}`
-      const declaracao = declaracaoCrpa(p.caixaNumero, p.qtdProcessos, cepaCodigo)
+      const declaracao = declaracaoCrpa(p.caixaRotulo, p.qtdProcessos, cepaCodigo)
       const { data, error } = await supabase
         .from('crpas')
         .insert({ cepa_id: p.cepaId, avaliador_id: profile.id, declaracao })
@@ -188,7 +193,7 @@ export function AvaliacaoProcessosCard() {
       await gerarCrpaPdf({
         numeroSequencial,
         ano,
-        caixaNumero: p.caixaNumero,
+        caixaNumero: p.caixaRotulo,
         avaliadorNome: profile?.nome ?? '—',
         qtdProcessos: p.qtdProcessos,
         cepaCodigo,
@@ -281,7 +286,7 @@ export function AvaliacaoProcessosCard() {
   const { data: caixaInfo, isFetching: buscandoCaixa } = useQuery({
     queryKey: ['avaliacao-caixa', caixaBusca],
     queryFn: async () => {
-      const { data: caixa } = await supabase.from('caixas').select('id, numero, setor').eq('numero', caixaBusca).maybeSingle()
+      const { data: caixa } = await supabase.from('caixas').select('id, numero, numero_fisico, setor').eq('numero', caixaBusca).maybeSingle()
       if (!caixa) return { caixa: null, processos: [] as Processo[], decisoes: new Map<string, string | null>() }
 
       const { data: processos } = await supabase
@@ -494,7 +499,9 @@ export function AvaliacaoProcessosCard() {
     <div className="card p-5 relative min-w-0">
       <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
         <h2 className="font-semibold text-gray-900">{modoAvaliador ? 'Avaliar processos' : 'Avaliação de Processos'}</h2>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Qual caixa está aberta, pelo número da etiqueta física */}
+          {caixaInfo?.caixa && <CaixaEtiquetaBadge caixa={caixaInfo.caixa} />}
           {caixaInfo?.caixa && totalNaCaixa > 0 && (
             <span className="text-xs px-2.5 py-1 rounded-full bg-teal-50 text-teal-700 font-semibold">
               Processo {Math.min(posicaoAtual, totalNaCaixa)} de {totalNaCaixa}
@@ -527,6 +534,12 @@ export function AvaliacaoProcessosCard() {
       ) : (
         <div className="mb-4">
           <label className="label">{modoAvaliador ? 'Caixas que chegaram para você' : 'Requisições pendentes para você'}</label>
+          {modoAvaliador && (minhasRequisicoes ?? []).some(r => r.caixa?.numero_fisico?.trim()) && (
+            <p className="-mt-1 mb-2 text-xs text-gray-500">
+              O número de cada caixa é o mesmo escrito na <strong>etiqueta da caixa física</strong>. Entre parênteses,
+              o código que o sistema usa por dentro.
+            </p>
+          )}
           {(minhasRequisicoes ?? []).length === 0 ? (
             <p className="text-sm text-gray-500">
               {modoAvaliador
@@ -546,6 +559,12 @@ export function AvaliacaoProcessosCard() {
                 return rank(a) - rank(b)
               }).map(r => {
                 const caixaNumero = r.caixa?.numero ?? '—'
+                // Nos botões aparece primeiro o número da ETIQUETA (o que o
+                // avaliador lê na caixa física) e, menor, o código do sistema.
+                const etiqueta = numeroParaLocalizar(r.caixa)
+                const codigoSistema = r.caixa?.numero_fisico?.trim() ? (
+                  <span className="font-normal opacity-75">(sistema: {caixaNumero})</span>
+                ) : null
                 const qtdProcessos = r.caixa?.quantidade_declarada ?? 0
                 const status = statusPorRequisicao.get(r.id)
 
@@ -564,7 +583,7 @@ export function AvaliacaoProcessosCard() {
                       )}
                     >
                       <PackageCheck size={12} />
-                      Caixa {caixaNumero} · {entregue ? 'entregue, aguardando o Protocolo confirmar' : 'avaliação concluída — devolva ao Protocolo'}
+                      Caixa {etiqueta} {codigoSistema} · {entregue ? 'entregue, aguardando o Protocolo confirmar' : 'avaliação concluída — devolva ao Protocolo'}
                     </button>
                   )
                 }
@@ -576,7 +595,7 @@ export function AvaliacaoProcessosCard() {
                       title="O Protocolo ainda não emitiu a CEPA (Confirmação de Envio) desta caixa."
                       className="text-xs px-3 py-1.5 rounded-full border border-dashed border-gray-300 text-gray-500 font-medium"
                     >
-                      Caixa {caixaNumero} · {modoAvaliador ? 'aguardando o Protocolo emitir a CEPA' : 'aguardando emissão da CEPA'}
+                      Caixa {etiqueta} {codigoSistema} · {modoAvaliador ? 'aguardando o Protocolo emitir a CEPA' : 'aguardando emissão da CEPA'}
                     </span>
                   )
                 }
@@ -593,13 +612,14 @@ export function AvaliacaoProcessosCard() {
                           cepaNumero: status.cepaNumero,
                           cepaAno: status.cepaAno,
                           caixaNumero,
+                          caixaRotulo: rotuloCaixa(r.caixa),
                           qtdProcessos,
                         })
                       }
                       className="text-xs px-3 py-1.5 rounded-full border border-amber-300 bg-amber-50 text-amber-800 font-medium hover:border-amber-400 flex items-center gap-1.5"
                     >
                       <FileSignature size={12} />
-                      Caixa {caixaNumero} · {modoAvaliador ? 'confirme que recebeu' : 'confirmar recebimento'}
+                      Caixa {etiqueta} {codigoSistema} · {modoAvaliador ? 'confirme que recebeu' : 'confirmar recebimento'}
                     </button>
                   )
                 }
@@ -616,7 +636,7 @@ export function AvaliacaoProcessosCard() {
                         : 'bg-white border-gray-300 text-gray-700 hover:border-teal-400',
                     )}
                   >
-                    Caixa {caixaNumero} · {modoAvaliador ? 'pronta para avaliar' : 'enviada por'} {modoAvaliador ? '' : (r.criador?.nome?.split(' ')[0] ?? '—')}
+                    Caixa {etiqueta} {codigoSistema} · {modoAvaliador ? 'pronta para avaliar' : 'enviada por'} {modoAvaliador ? '' : (r.criador?.nome?.split(' ')[0] ?? '—')}
                   </button>
                 )
               })}
@@ -631,7 +651,7 @@ export function AvaliacaoProcessosCard() {
               </p>
               <p className="text-gray-700 mb-2 leading-relaxed">
                 {declaracaoCrpa(
-                  confirmando.caixaNumero,
+                  confirmando.caixaRotulo,
                   confirmando.qtdProcessos,
                   `CEPA ${String(confirmando.cepaNumero).padStart(2, '0')}/${confirmando.cepaAno}`,
                 )}
@@ -743,7 +763,10 @@ export function AvaliacaoProcessosCard() {
           <div className="w-14 h-14 rounded-full bg-teal-50 border border-teal-200 text-teal-600 flex items-center justify-center mx-auto mb-3">
             <CheckCircle2 size={26} />
           </div>
-          <p className="font-semibold text-gray-900 mb-1">Caixa {caixaInfo.caixa.numero} concluída!</p>
+          <p className="font-semibold text-gray-900 mb-1">Caixa {numeroParaLocalizar(caixaInfo.caixa)} concluída!</p>
+          {caixaInfo.caixa.numero_fisico?.trim() && (
+            <p className="text-xs text-gray-400 -mt-0.5 mb-1">no sistema: {caixaInfo.caixa.numero}</p>
+          )}
           <p className="text-sm text-gray-500 mb-4">Você avaliou todos os {totalNaCaixa} processos desta caixa.</p>
           {modoAvaliador && (
             <div className="mx-auto mb-4 flex max-w-md items-start gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-left text-sm text-emerald-900">

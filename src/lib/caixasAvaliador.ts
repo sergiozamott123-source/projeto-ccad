@@ -37,6 +37,8 @@ export interface CaixaParaDevolver {
   caixaNumero: string
   /** Etiqueta + código, para os textos do TDPA ("280 (CX022)"). */
   caixaRotulo: string
+  /** Número escrito na etiqueta da caixa física (vazio se não cadastrado). */
+  caixaEtiqueta: string | null
   total: number
   /** A requisição ainda está aberta (conta também em "caixas que esperam você"). */
   requisicaoAberta: boolean
@@ -86,6 +88,7 @@ export function useCaixasParaDevolver() {
             caixaId: r.caixa_id as string,
             caixaNumero: cx?.numero ?? '—',
             caixaRotulo: rotuloCaixa(cx),
+            caixaEtiqueta: cx?.numero_fisico?.trim() || null,
             requisicaoAberta: r.status === 'pendente',
             entrega: dev
               ? {

@@ -76,7 +76,8 @@ export function QuadroCaixasParaDevolver({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-sm text-gray-900">
-                    <span className="font-bold">Caixa {c.caixaNumero}</span>
+                    <span className="font-bold">Caixa {c.caixaEtiqueta ?? c.caixaNumero}</span>
+                    {c.caixaEtiqueta && <span className="text-xs text-gray-500"> (sistema: {c.caixaNumero})</span>}
                     {' · '}
                     {c.total} {c.total === 1 ? 'processo avaliado' : 'processos avaliados'}
                   </p>
