@@ -9,6 +9,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { supabase } from '@/lib/supabase'
 import type { Usuario } from '@/lib/database.types'
 import { AlertaRitmoAvaliacao } from '@/components/AlertaRitmoAvaliacao'
+import { AlertaDevolucoesAtrasadas } from '@/components/AlertaDevolucoesAtrasadas'
 import { AlertaAvaliacaoPessoal } from '@/components/AlertaAvaliacaoPessoal'
 import { AvisosDoSistema } from '@/components/AvisosDoSistema'
 import { AvisoRelatorioMensal } from '@/components/AvisoRelatorioMensal'
@@ -125,7 +126,7 @@ const NAV: NavItem[] = [
   { to: '/conformidade',label: 'Conformidade', icon: <ShieldAlert size={18} />, roles: ['coordenador','coordenador_substituto'] },
   { to: '/riscos',      label: 'Riscos',       icon: <AlertCircle size={18} /> },
   { to: '/equipe',      label: 'Equipe',       icon: <Users size={18} />, roles: ['coordenador','coordenador_substituto'] },
-  { to: '/cepas-crpas', label: 'CEPAs e CRPAs', icon: <FileSignature size={18} />, roles: ['coordenador','coordenador_substituto'], flag: 'pode_criar_requisicoes', novo: true },
+  { to: '/cepas-crpas', label: 'CEPAs, CRPAs e TDPAs', icon: <FileSignature size={18} />, roles: ['coordenador','coordenador_substituto'], flag: 'pode_criar_requisicoes', novo: true },
   // Só no menu enxuto de perfil: a TTD sozinha, sem o submenu do Protocolo Geral.
   { to: '/protocolo-geral/ttd', label: 'Tabela TTD', icon: <BookOpen size={18} />, flag: 'acesso_protocolo_geral', soPerfil: true },
   // Consulta da TTD para os avaliadores (que não têm o Protocolo Geral).
@@ -600,6 +601,8 @@ export function AppLayout() {
               do Dashboard. Só ele decide se aparece (isCoord, dentro do
               próprio componente) e se já foi visto hoje. */}
           <AlertaRitmoAvaliacao />
+          {/* Fase 23: caixa devolvida pelo avaliador e não confirmada pelo Protocolo em 3 dias (só Coordenação). */}
+          <AlertaDevolucoesAtrasadas />
           {/* Lembrete pessoal de avaliação (pedido do Sérgio, 02/10/2026) —
               mostrado ao próprio membro avaliador (não ao Coordenador),
               quando ele mesmo está há 15 dias ou mais sem avaliar nenhum

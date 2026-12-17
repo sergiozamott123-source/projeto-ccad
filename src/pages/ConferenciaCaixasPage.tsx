@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import type { Caixa, ConfigArquivamentoFinal } from '@/lib/database.types'
 import { DecisaoBadge } from '@/components/badges/DecisaoBadges'
+import { DevolucoesAReceber } from '@/components/DevolucoesAReceber'
 import clsx from 'clsx'
 
 // Caixas finais por setor — "poços de arquivamento" (10/10/2026)
@@ -172,6 +173,9 @@ export function ConferenciaCaixasPage() {
           juntar volume suficiente para virarem uma caixa definitiva no Arquivo Geral.
         </p>
       </div>
+
+      {/* Fase 23: caixas devolvidas pelos avaliadores, para o Protocolo confirmar o recebimento */}
+      <DevolucoesAReceber />
 
       <div className="card p-2 sm:p-4">
         {isLoading ? (

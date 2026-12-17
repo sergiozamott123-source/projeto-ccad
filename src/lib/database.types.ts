@@ -264,6 +264,27 @@ export interface Cepa {
   crpa?: Crpa | null
 }
 
+// TDPA — Termo de Devolução de Processos Avaliados (Fase 23). Uma linha por
+// requisição: o avaliador registra a entrega (registrar_entrega_devolucao) e o
+// Protocolo confirma o recebimento (confirmar_recebimento_devolucao). Ninguém
+// grava direto na tabela. Ver migracao_fase23_devolucao_caixas_tdpa.sql.
+export interface DevolucaoCaixa {
+  id: string
+  numero_sequencial: number
+  ano: number
+  requisicao_avaliacao_id: string
+  caixa_id: string
+  avaliador_id: string
+  qtd_processos: number
+  entregue_em: string
+  declaracao_entrega: string
+  recebido_por: string | null
+  recebido_em: string | null
+  declaracao_recebimento: string | null
+  observacao_recebimento: string | null
+  created_at: string
+}
+
 export interface Crpa {
   id: string
   numero_sequencial: number
@@ -467,6 +488,7 @@ export interface Database {
       requisicoes_avaliacao: { Row: RequisicaoAvaliacao; Insert: Partial<RequisicaoAvaliacao>; Update: Partial<RequisicaoAvaliacao> }
       cepas: { Row: Cepa; Insert: Partial<Cepa>; Update: Partial<Cepa> }
       crpas: { Row: Crpa; Insert: Partial<Crpa>; Update: Partial<Crpa> }
+      devolucoes_caixas: { Row: DevolucaoCaixa; Insert: Partial<DevolucaoCaixa>; Update: Partial<DevolucaoCaixa> }
       propostas_revisao_ttd: { Row: PropostaRevisaoTtd; Insert: Partial<PropostaRevisaoTtd>; Update: Partial<PropostaRevisaoTtd> }
       reunioes_atas: { Row: ReuniaoAta; Insert: Partial<ReuniaoAta>; Update: Partial<ReuniaoAta> }
       departamentos_mapeados: { Row: DepartamentoMapeado; Insert: Partial<DepartamentoMapeado>; Update: Partial<DepartamentoMapeado> }

@@ -12,6 +12,7 @@ import { DecisaoBadge } from '@/components/badges/DecisaoBadges'
 import { descreverDespacho, ROTULO_SITUACAO } from '@/lib/despachoAvaliacao'
 import { CaixaEtiquetaBadge } from '@/components/CaixaEtiquetaBadge'
 import { gerarListaLocalizacao } from '@/lib/listaLocalizacaoConferencia'
+import { DevolucoesAReceber } from '@/components/DevolucoesAReceber'
 import clsx from 'clsx'
 
 type HistoricoDevolucao = {
@@ -474,6 +475,9 @@ export function ConfirmarEliminacoesPage() {
           </button>
         </div>
       </div>
+
+      {/* Fase 23: caixas devolvidas pelos avaliadores, para o Protocolo confirmar o recebimento */}
+      <DevolucoesAReceber />
 
       {erroAcao && (
         <div role="alert" className="sticky top-0 z-20 flex items-start gap-2.5 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 shadow-sm">

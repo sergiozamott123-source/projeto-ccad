@@ -79,6 +79,16 @@ export function AvaliacaoProcessosCard() {
     () => new Set((caixasParaDevolver ?? []).map(c => c.caixaId)),
     [caixasParaDevolver],
   )
+  // Fase 23: caixas cuja entrega ao Protocolo o avaliador já registrou.
+  const idsCaixasEntregues = useMemo(
+    () => new Set((caixasParaDevolver ?? []).filter(c => c.entrega).map(c => c.caixaId)),
+    [caixasParaDevolver],
+  )
+
+  function abrirAvisoDevolucao() {
+    setAvisoAberto('paraDevolver')
+    setTimeout(() => document.getElementById('quadro-para-devolver')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0)
+  }
   const correcaoPorProcesso = useMemo(
     () => new Map((correcoes ?? []).map(c => [c.processoId, c])),
     [correcoes],
@@ -462,6 +472,7 @@ export function AvaliacaoProcessosCard() {
       qc.invalidateQueries({ queryKey: ['minhas-requisicoes-pendentes'] })
       qc.invalidateQueries({ queryKey: ['devolvidos-avaliador'] })
       qc.invalidateQueries({ queryKey: ['avaliacao-devolucao'] })
+      qc.invalidateQueries({ queryKey: ['caixas-para-devolver'] })
       setSelectedTtd(null)
       setTtdSearch('')
       setDespacho(DESPACHO_VAZIO)
@@ -539,6 +550,7 @@ export function AvaliacaoProcessosCard() {
                 const status = statusPorRequisicao.get(r.id)
 
                 if (modoAvaliador && idsCaixasConcluidas.has(r.caixa_id)) {
+                  const entregue = idsCaixasEntregues.has(r.caixa_id)
                   return (
                     <button
                       key={r.id}
@@ -552,7 +564,7 @@ export function AvaliacaoProcessosCard() {
                       )}
                     >
                       <PackageCheck size={12} />
-                      Caixa {caixaNumero} · avaliação concluída — devolva ao Protocolo
+                      Caixa {caixaNumero} · {entregue ? 'entregue, aguardando o Protocolo confirmar' : 'avaliação concluída — devolva ao Protocolo'}
                     </button>
                   )
                 }
@@ -659,6 +671,7 @@ export function AvaliacaoProcessosCard() {
             onAlternar={a => setAvisoAberto(atual => (atual === a ? null : a))}
             devolvidos={totalDevolvidos(gruposDevolvidos ?? [])}
             paraDevolver={(caixasParaDevolver ?? []).length}
+            paraDevolverSoEntregues={(caixasParaDevolver ?? []).length > 0 && (caixasParaDevolver ?? []).every(c => c.entrega)}
             corrigidos={(correcoes ?? []).length}
           />
           {avisoAberto === 'devolvidos' && (
@@ -688,7 +701,7 @@ export function AvaliacaoProcessosCard() {
             </li>
             <li className="rounded-lg bg-white p-3 text-xs text-gray-700">
               <p className="mb-1 text-sm font-semibold text-gray-900">3. Devolva ao Protocolo</p>
-              Ao avaliar o último processo, a tela avisa: <strong>entregue os processos físicos ao Protocolo</strong>. A conferência é feita lá e o que for corrigido aparece aqui em azul.
+              Ao avaliar o último processo, <strong>entregue os processos físicos ao Protocolo</strong> e clique em <strong>"Entreguei ao Protocolo"</strong> (gera o TDPA). O Protocolo confirma que recebeu, e o que for corrigido aparece aqui em azul.
             </li>
           </ol>
         </details>
@@ -735,10 +748,28 @@ export function AvaliacaoProcessosCard() {
           {modoAvaliador && (
             <div className="mx-auto mb-4 flex max-w-md items-start gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-left text-sm text-emerald-900">
               <PackageCheck size={18} className="mt-0.5 shrink-0" />
-              <p>
-                <strong>Próximo passo:</strong> entregue os processos físicos desta caixa ao Protocolo. A conferência
-                é feita lá, e você não precisa esperar por ela.
-              </p>
+              {idsCaixasEntregues.has(caixaInfo.caixa.id) ? (
+                <p>
+                  <strong>Entrega registrada.</strong> Agora falta o Protocolo confirmar que recebeu. A caixa sai da
+                  sua lista quando a confirmação for feita.
+                </p>
+              ) : (
+                <div>
+                  <p>
+                    <strong>Próximo passo:</strong> entregue os processos físicos desta caixa ao Protocolo e registre a
+                    entrega no Portal. A conferência é feita lá, e você não precisa esperar por ela.
+                  </p>
+                  {idsCaixasConcluidas.has(caixaInfo.caixa.id) && (
+                    <button
+                      type="button"
+                      onClick={abrirAvisoDevolucao}
+                      className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                    >
+                      <PackageCheck size={13} /> Já entreguei: registrar a entrega
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
           <div className="flex justify-center gap-3 flex-wrap">

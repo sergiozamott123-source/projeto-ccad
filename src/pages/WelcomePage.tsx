@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { ScanLine, ListChecks, Landmark, LayoutDashboard, ChevronDown, Boxes, FileBarChart, ClipboardCheck } from 'lucide-react'
+import { ScanLine, ListChecks, Landmark, LayoutDashboard, ChevronDown, Boxes, FileBarChart, ClipboardCheck, PackageCheck } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useDevolvidosDoAvaliador, totalDevolvidos } from '@/lib/devolvidosAvaliador'
 import { useCaixasParaDevolver } from '@/lib/caixasAvaliador'
+import { useDevolucoesAReceber, devolucaoAtrasada } from '@/lib/devolucoesCaixas'
 import { useAuth } from '@/contexts/AuthContext'
 import { PILAR_NOMES } from '@/lib/pilarColors'
 import { BOAS_PRATICAS_EM_PAUSA, DIGITALIZACAO_EM_PAUSA, MEMORIA_EM_PAUSA, TODOS_PILARES_EM_PAUSA, pilarEmPausa } from '@/lib/pilaresEmPausa'
@@ -59,7 +60,10 @@ export function WelcomePage() {
   const { data: gruposDevolvidos } = useDevolvidosDoAvaliador()
   const devolvidos = totalDevolvidos(gruposDevolvidos ?? [])
   const { data: caixasParaDevolver } = useCaixasParaDevolver()
-  const aDevolver = (caixasParaDevolver ?? []).length
+  // Fase 23: separa o que falta entregar do que já foi entregue e espera o Protocolo.
+  const aDevolver = (caixasParaDevolver ?? []).filter(c => !c.entrega).length
+  const entreguesAguardando = (caixasParaDevolver ?? []).filter(c => c.entrega).length
+  const concluidasAbertas = (caixasParaDevolver ?? []).filter(c => c.requisicaoAberta).length
   const { data: caixasEsperando } = useQuery({
     queryKey: ['avaliador-caixas-esperando-count', profile?.id],
     queryFn: async () => {
@@ -72,6 +76,15 @@ export function WelcomePage() {
     },
     enabled: !!profile?.id && mostrarAvaliacao,
   })
+
+  // Protocolo (Fase 23): caixas que os avaliadores devolveram e esperam a
+  // confirmação de recebimento.
+  const recebeDevolucoes =
+    !!profile && !isCoord && profile.menu_perfil !== 'avaliacao' &&
+    (profile.pode_criar_requisicoes || profile.pode_confirmar_eliminacoes)
+  const { data: devolucoesAReceber } = useDevolucoesAReceber(recebeDevolucoes)
+  const qtdAReceber = (devolucoesAReceber ?? []).length
+  const qtdAReceberAtrasadas = (devolucoesAReceber ?? []).filter(d => devolucaoAtrasada(d)).length
 
   if (profileLoading || !profile) return null
   if ((isResponsavel || isMembro) && profile.pilar_id && pilarLoading) return null
@@ -216,11 +229,12 @@ export function WelcomePage() {
                 <p className="text-xs text-gray-500 mb-4">
                   {caixasEsperando === undefined
                     ? 'Veja as caixas que chegaram e avalie os processos.'
-                    : caixasEsperando === 0 && devolvidos === 0
+                    : caixasEsperando === 0 && devolvidos === 0 && aDevolver === 0 && entreguesAguardando === 0
                       ? 'Nenhuma caixa esperando você no momento.'
                       : [
-                          caixasEsperando - aDevolver > 0 ? `${caixasEsperando - aDevolver} ${caixasEsperando - aDevolver === 1 ? 'caixa espera' : 'caixas esperam'} você` : null,
+                          caixasEsperando - concluidasAbertas > 0 ? `${caixasEsperando - concluidasAbertas} ${caixasEsperando - concluidasAbertas === 1 ? 'caixa espera' : 'caixas esperam'} você` : null,
                           aDevolver > 0 ? `${aDevolver} ${aDevolver === 1 ? 'caixa para devolver' : 'caixas para devolver'} ao Protocolo` : null,
+                          entreguesAguardando > 0 ? `${entreguesAguardando} ${entreguesAguardando === 1 ? 'caixa entregue' : 'caixas entregues'}, aguardando o Protocolo confirmar` : null,
                           devolvidos > 0 ? `${devolvidos} ${devolvidos === 1 ? 'processo devolvido' : 'processos devolvidos'} para revisar` : null,
                         ].filter(Boolean).join(' · ')}
                 </p>
@@ -231,6 +245,27 @@ export function WelcomePage() {
             )}
 
             {/* Perfil de menu enxuto "conferência" (Ariadne e Júlia). */}
+            {recebeDevolucoes && qtdAReceber > 0 && (
+              <div className="card p-6 text-center mx-auto mb-4 border-2 border-amber-400" style={{ maxWidth: 420 }}>
+                <div className="mx-auto mb-3 grid h-11 w-11 place-items-center rounded-xl bg-amber-50">
+                  <PackageCheck size={22} className="text-amber-600" />
+                </div>
+                <p className="font-semibold text-gray-900 mb-1">Caixas devolvidas pelos avaliadores</p>
+                <p className="text-xs text-gray-500 mb-4">
+                  {qtdAReceber} {qtdAReceber === 1 ? 'caixa espera' : 'caixas esperam'} você confirmar o recebimento
+                  {qtdAReceberAtrasadas > 0 && (
+                    <span className="text-red-600 font-medium"> ({qtdAReceberAtrasadas} há mais de 3 dias)</span>
+                  )}.
+                </p>
+                <button
+                  onClick={() => navigate(profile.menu_perfil === 'distribuicao' ? '/distribuicao' : '/conferencia-caixas')}
+                  className="btn-primary"
+                >
+                  Confirmar recebimento
+                </button>
+              </div>
+            )}
+
             {mostrarConferencia && (
               <div className="card p-6 text-center mx-auto mb-4 border-2 border-teal-500" style={{ maxWidth: 420 }}>
                 <div className="mx-auto mb-3 grid h-11 w-11 place-items-center rounded-xl bg-teal-50">

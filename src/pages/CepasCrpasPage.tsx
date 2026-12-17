@@ -13,6 +13,7 @@ import { format } from 'date-fns'
 import { supabase } from '@/lib/supabase'
 import { codigoCepa, codigoCrpa, gerarCepaPdf, gerarCrpaPdf } from '@/lib/documentosCepaCrpa'
 import clsx from 'clsx'
+import { buscarDevolucoes, codigoTdpa, devolucaoAtrasada, gerarTdpaPdf, rotuloCaixa } from '@/lib/devolucoesCaixas'
 
 interface CepaLista {
   id: string
@@ -110,10 +111,11 @@ export function CepasCrpasPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">CEPAs e CRPAs</h1>
+        <h1 className="text-2xl font-bold text-gray-900">CEPAs, CRPAs e TDPAs</h1>
         <p className="text-gray-500 text-sm mt-0.5">
-          Confirmações de Envio (CEPA) e de Recebimento (CRPA) de processos para avaliação — rastreabilidade de
-          quem enviou e quem recebeu cada caixa, com data e assinatura eletrônica de ambos.
+          Confirmações de Envio (CEPA) e de Recebimento (CRPA) de processos para avaliação, e Termos de Devolução
+          (TDPA) das caixas ao Protocolo — rastreabilidade de quem enviou, recebeu e devolveu cada caixa, com data e
+          assinatura eletrônica dos dois lados.
         </p>
       </div>
 
@@ -208,6 +210,118 @@ export function CepasCrpasPage() {
             )
           })}
         </div>
+      </div>
+
+      <SecaoTdpas />
+    </div>
+  )
+}
+
+// TDPA — Termo de Devolução de Processos Avaliados (Fase 23): a volta da
+// caixa do avaliador para o Protocolo, com os dois lados assinados.
+function SecaoTdpas() {
+  const [busca, setBusca] = useState('')
+  const { data: devolucoes, isFetching } = useQuery({
+    queryKey: ['devolucoes-lista'],
+    queryFn: () => buscarDevolucoes(),
+  })
+
+  const lista = useMemo(() => {
+    const termo = busca.trim().toLowerCase()
+    return [...(devolucoes ?? [])]
+      .sort((a, b) => b.ano - a.ano || b.numero_sequencial - a.numero_sequencial)
+      .filter(d => {
+        if (!termo) return true
+        return (
+          rotuloCaixa(d.caixa).toLowerCase().includes(termo) ||
+          (d.avaliador?.nome ?? '').toLowerCase().includes(termo) ||
+          (d.recebedor?.nome ?? '').toLowerCase().includes(termo) ||
+          codigoTdpa(d.numero_sequencial, d.ano).toLowerCase().includes(termo)
+        )
+      })
+  }, [devolucoes, busca])
+
+  return (
+    <div className="card p-5">
+      <h2 className="font-semibold text-gray-900">Devoluções ao Protocolo (TDPA)</h2>
+      <p className="text-xs text-gray-500 mt-0.5 mb-4">
+        O avaliador registra a entrega da caixa e o Protocolo confirma o recebimento. Sem confirmação em 3 dias, a
+        devolução aparece em vermelho e a Coordenação recebe um alerta.
+      </p>
+      <div className="relative mb-4">
+        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+        <input
+          className="input pl-8 text-sm"
+          placeholder="Buscar por caixa, avaliador(a), Protocolo ou nº do TDPA…"
+          value={busca}
+          onChange={e => setBusca(e.target.value)}
+        />
+      </div>
+
+      {isFetching && <p className="text-sm text-gray-500 py-4">Carregando…</p>}
+      {!isFetching && lista.length === 0 && (
+        <p className="text-sm text-gray-500 py-6 text-center">
+          {(devolucoes ?? []).length === 0
+            ? 'Nenhuma devolução registrada ainda. Elas aparecem aqui quando um avaliador clicar em "Entreguei ao Protocolo".'
+            : 'Nenhum resultado para essa busca.'}
+        </p>
+      )}
+
+      <div className="divide-y divide-gray-100">
+        {lista.map(d => {
+          const atrasada = devolucaoAtrasada(d)
+          return (
+            <div key={d.id} className="py-3 flex items-center justify-between gap-3 flex-wrap">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap mb-1">
+                  <span className="text-xs font-semibold text-teal-700 bg-teal-50 rounded-full px-2 py-0.5">
+                    {codigoTdpa(d.numero_sequencial, d.ano)}
+                  </span>
+                  {d.recebido_em ? (
+                    <span className="flex items-center gap-1 text-xs font-semibold text-teal-700 bg-teal-50 rounded-full px-2 py-0.5">
+                      <CheckCircle2 size={12} /> Recebida pelo Protocolo
+                    </span>
+                  ) : (
+                    <span
+                      className={clsx(
+                        'flex items-center gap-1 text-xs font-medium rounded-full px-2 py-0.5',
+                        atrasada ? 'text-red-700 bg-red-50' : 'text-amber-700 bg-amber-50',
+                      )}
+                    >
+                      <Clock3 size={12} />
+                      {atrasada ? 'Mais de 3 dias sem confirmação do Protocolo' : 'Aguardando confirmação do Protocolo'}
+                    </span>
+                  )}
+                  {d.observacao_recebimento && (
+                    <span className="text-xs font-medium text-orange-700 bg-orange-50 rounded-full px-2 py-0.5">
+                      Com ressalva
+                    </span>
+                  )}
+                </div>
+                <p className="text-sm text-gray-800">
+                  Caixa <strong>{rotuloCaixa(d.caixa)}</strong> — {d.avaliador?.nome ?? '—'}
+                  <span className="text-gray-500"> · {d.qtd_processos} processo(s)</span>
+                </p>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Entregue em {format(new Date(d.entregue_em), 'dd/MM/yyyy HH:mm')}
+                  {d.recebido_em && (
+                    <> · recebida por {d.recebedor?.nome ?? '—'} em {format(new Date(d.recebido_em), 'dd/MM/yyyy HH:mm')}</>
+                  )}
+                </p>
+                {d.observacao_recebimento && (
+                  <p className="text-xs text-orange-700 mt-0.5">Ressalva: {d.observacao_recebimento}</p>
+                )}
+              </div>
+              <button
+                onClick={() => gerarTdpaPdf(d.id)}
+                className="flex items-center gap-1.5 text-xs font-medium text-gray-600 hover:text-gray-900 border border-gray-300 rounded-full px-3 py-1.5 shrink-0"
+              >
+                <Download size={13} />
+                TDPA
+              </button>
+            </div>
+          )
+        })}
       </div>
     </div>
   )

@@ -15,6 +15,7 @@ import { useQuery } from '@tanstack/react-query'
 import { subDays } from 'date-fns'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
+import { INICIO_REGISTRO_DEVOLUCAO, rotuloCaixa } from '@/lib/devolucoesCaixas'
 
 const TAMANHO_LOTE = 100 // o Supabase manda os filtros na URL; lotes evitam URL longa demais
 const STATUS_VALIDOS = ['confirmada', 'aguardando_confirmacao']
@@ -31,11 +32,32 @@ export function caixaConcluida(processoIds: string[], resolvidos: Set<string>): 
 }
 
 export interface CaixaParaDevolver {
+  requisicaoId: string
   caixaId: string
   caixaNumero: string
+  /** Etiqueta + código, para os textos do TDPA ("280 (CX022)"). */
+  caixaRotulo: string
   total: number
+  /** A requisição ainda está aberta (conta também em "caixas que esperam você"). */
+  requisicaoAberta: boolean
+  /** Preenchido quando o avaliador já clicou "Entreguei ao Protocolo" (Fase 23). */
+  entrega: {
+    devolucaoId: string
+    numeroSequencial: number
+    ano: number
+    entregueEm: string
+  } | null
 }
 
+/**
+ * Caixas que o avaliador terminou e ainda não estão confirmadas como recebidas
+ * pelo Protocolo. Entram:
+ *  - requisições abertas com todos os processos avaliados (como antes);
+ *  - requisições já concluídas depois de INICIO_REGISTRO_DEVOLUCAO cuja
+ *    devolução ainda não foi confirmada pelo Protocolo (a caixa física
+ *    continua com o avaliador até alguém confirmar).
+ * Saem quando o Protocolo confirma o recebimento (Fase 23).
+ */
 export function useCaixasParaDevolver() {
   const { profile } = useAuth()
   return useQuery({
@@ -43,15 +65,38 @@ export function useCaixasParaDevolver() {
     queryFn: async (): Promise<CaixaParaDevolver[]> => {
       const { data: reqs } = await supabase
         .from('requisicoes_avaliacao')
-        .select('caixa_id, caixa:caixa_id(numero)')
+        .select('id, caixa_id, status, concluida_em, caixa:caixa_id(numero, numero_fisico)')
         .eq('avaliador_id', profile!.id)
-        .eq('status', 'pendente')
+        .or(`status.eq.pendente,and(status.eq.concluida,concluida_em.gte.${INICIO_REGISTRO_DEVOLUCAO})`)
         .order('created_at', { ascending: true })
 
-      const caixas = (reqs ?? []).map(r => ({
-        caixaId: r.caixa_id as string,
-        caixaNumero: um(r.caixa as { numero: string } | { numero: string }[] | null)?.numero ?? '—',
-      }))
+      const { data: devs } = await supabase
+        .from('devolucoes_caixas')
+        .select('id, requisicao_avaliacao_id, numero_sequencial, ano, entregue_em, recebido_em')
+        .eq('avaliador_id', profile!.id)
+      const devPorReq = new Map((devs ?? []).map(d => [d.requisicao_avaliacao_id as string, d]))
+
+      const caixas = (reqs ?? [])
+        .filter(r => !devPorReq.get(r.id as string)?.recebido_em)
+        .map(r => {
+          const cx = um(r.caixa as { numero: string; numero_fisico: string | null } | { numero: string; numero_fisico: string | null }[] | null)
+          const dev = devPorReq.get(r.id as string)
+          return {
+            requisicaoId: r.id as string,
+            caixaId: r.caixa_id as string,
+            caixaNumero: cx?.numero ?? '—',
+            caixaRotulo: rotuloCaixa(cx),
+            requisicaoAberta: r.status === 'pendente',
+            entrega: dev
+              ? {
+                  devolucaoId: dev.id as string,
+                  numeroSequencial: dev.numero_sequencial as number,
+                  ano: dev.ano as number,
+                  entregueEm: dev.entregue_em as string,
+                }
+              : null,
+          }
+        })
 
       const resultados = await Promise.all(
         caixas.map(async (c): Promise<CaixaParaDevolver | null> => {
@@ -62,6 +107,8 @@ export function useCaixasParaDevolver() {
             .limit(5000)
           const ids = (procs ?? []).map(p => p.id as string)
           if (ids.length === 0) return null
+          // Entrega já registrada: o banco já conferiu que estava tudo avaliado.
+          if (c.entrega) return { ...c, total: ids.length }
 
           const resolvidos = new Set<string>()
           for (let i = 0; i < ids.length; i += TAMANHO_LOTE) {
@@ -72,9 +119,7 @@ export function useCaixasParaDevolver() {
               .in('status', STATUS_VALIDOS)
             for (const v of validas ?? []) resolvidos.add(v.processo_id as string)
           }
-          return caixaConcluida(ids, resolvidos)
-            ? { caixaId: c.caixaId, caixaNumero: c.caixaNumero, total: ids.length }
-            : null
+          return caixaConcluida(ids, resolvidos) ? { ...c, total: ids.length } : null
         }),
       )
       return resultados.filter((r): r is CaixaParaDevolver => r !== null)

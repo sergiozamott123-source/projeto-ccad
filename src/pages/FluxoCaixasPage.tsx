@@ -41,6 +41,16 @@ const COLUNAS: {
     corBadge: 'bg-sky-100 text-sky-800',
   },
   {
+    // Fase 23 (17/12/2026): o avaliador registrou a entrega ao Protocolo e
+    // falta o Protocolo confirmar o recebimento (TDPA). Vermelho após 3 dias.
+    etapa: 'devolucao_entregue',
+    titulo: 'Devolvida ao Protocolo',
+    subtitulo: 'Ação do Protocolo: confirmar que recebeu a caixa',
+    corBarra: 'bg-orange-400',
+    corBadge: 'bg-orange-100 text-orange-800',
+    linkPara: { to: '/conferencia-caixas', label: 'Confirmar recebimento' },
+  },
+  {
     // Desde a feature de Caixas finais por setor (10/10/2026, ver
     // claude/plano-caixas-finais-poco-setor.md), uma caixa de entrada não
     // fica mais "esperando" nesta etapa — assim que termina a avaliação,
@@ -65,7 +75,7 @@ function textoDias(dias: number) {
 
 function Cartao({ caixa }: { caixa: CaixaFluxo }) {
   return (
-    <div className="rounded-lg border border-gray-100 bg-gray-50 p-2.5">
+    <div className={caixa.atrasada ? 'rounded-lg border border-red-300 bg-red-50 p-2.5' : 'rounded-lg border border-gray-100 bg-gray-50 p-2.5'}>
       <p className="text-sm font-semibold text-gray-900">Caixa {caixa.numero}</p>
       <p className="text-xs text-gray-500 mt-0.5">
         {caixa.setor} · {caixa.avaliador}
@@ -79,6 +89,7 @@ function Cartao({ caixa }: { caixa: CaixaFluxo }) {
         </div>
       )}
       <p className="text-xs text-gray-500 mt-1">{textoDias(caixa.diasNaEtapa)}</p>
+      {caixa.atrasada && <p className="text-xs font-medium text-red-700 mt-0.5">Mais de 3 dias sem confirmação</p>}
     </div>
   )
 }
@@ -95,14 +106,14 @@ export function FluxoCaixasPage() {
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Fluxo das Caixas</h1>
         <p className="text-gray-500 text-sm mt-0.5">
-          Acompanhe em tempo real por onde cada caixa está passando, do envio para avaliação até a conferência final do Protocolo.
+          Acompanhe em tempo real por onde cada caixa está passando, do envio para avaliação até a devolução ao Protocolo e a conferência final.
         </p>
       </div>
 
       {isLoading ? (
         <p className="text-sm text-gray-500">Carregando...</p>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4 items-start">
           {COLUNAS.map(coluna => {
             const cartoes = (caixas ?? []).filter(c => c.etapa === coluna.etapa)
             return (

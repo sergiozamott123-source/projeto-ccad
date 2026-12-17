@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { buscarDevolucoes, devolucaoAtrasada, horasDesde } from '@/lib/devolucoesCaixas'
 
 // Fluxo das Caixas (pedido do Sérgio, 02/10/2026): uma caixa, desde que
 // entra no sistema para avaliação até ser arquivada, passa por 4 momentos
@@ -26,7 +27,18 @@ import { supabase } from '@/lib/supabase'
 // Caixas já arquivadas (etapa seguinte a esta) não entram aqui — decisão
 // do Sérgio (02/10/2026): o quadro mostra só o que ainda precisa de ação.
 
-export type EtapaFluxoCaixa = 'aguardando_cepa' | 'aguardando_recebimento' | 'em_avaliacao' | 'aguardando_conferencia'
+// 5. devolucao_entregue (Fase 23, 17/12/2026) — o avaliador registrou que
+//    entregou a caixa física ao Protocolo ("Entreguei"), e o Protocolo ainda
+//    não confirmou o recebimento. Tem prioridade sobre as outras etapas: a
+//    caixa fica nesta coluna até a confirmação. Passados 3 dias, o cartão
+//    fica vermelho (mesmo prazo do alerta da Coordenação).
+
+export type EtapaFluxoCaixa =
+  | 'aguardando_cepa'
+  | 'aguardando_recebimento'
+  | 'em_avaliacao'
+  | 'devolucao_entregue'
+  | 'aguardando_conferencia'
 
 export interface CaixaFluxo {
   caixaId: string
@@ -38,6 +50,8 @@ export interface CaixaFluxo {
   diasNaEtapa: number
   /** Só preenchido na etapa 'em_avaliacao'; null nas demais etapas. */
   percentualAvaliado: number | null
+  /** Etapa 'devolucao_entregue': passou do prazo de 3 dias sem confirmação. */
+  atrasada?: boolean
 }
 
 function diasDesde(dataIso: string, hoje: Date): number {
@@ -157,5 +171,30 @@ export async function buscarFluxoCaixas(hoje: Date = new Date()): Promise<CaixaF
     }
   })
 
-  return [...cartoesAtivos, ...cartoesConferencia]
+  // 5) Devoluções registradas pelo avaliador e ainda não confirmadas pelo
+  // Protocolo (Fase 23). Se a tabela ainda não existir (migração não
+  // aplicada), o quadro continua funcionando sem esta coluna.
+  let pendentesDevolucao: Awaited<ReturnType<typeof buscarDevolucoes>> = []
+  try {
+    pendentesDevolucao = await buscarDevolucoes({ pendentes: true })
+  } catch {
+    pendentesDevolucao = []
+  }
+  const cartoesDevolucao: CaixaFluxo[] = pendentesDevolucao.map(d => ({
+    caixaId: d.caixa_id,
+    numero: d.caixa?.numero ?? '—',
+    setor: cartoesAtivos.find(c => c.caixaId === d.caixa_id)?.setor ?? cartoesConferencia.find(c => c.caixaId === d.caixa_id)?.setor ?? '—',
+    avaliador: d.avaliador?.nome ?? '—',
+    etapa: 'devolucao_entregue',
+    diasNaEtapa: Math.floor(horasDesde(d.entregue_em, hoje) / 24),
+    percentualAvaliado: null,
+    atrasada: devolucaoAtrasada(d, hoje),
+  }))
+  const idsEmDevolucao = new Set(cartoesDevolucao.map(c => c.caixaId))
+
+  return [
+    ...cartoesAtivos.filter(c => !idsEmDevolucao.has(c.caixaId)),
+    ...cartoesDevolucao,
+    ...cartoesConferencia.filter(c => !idsEmDevolucao.has(c.caixaId)),
+  ]
 }

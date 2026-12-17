@@ -21,6 +21,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { lerPlanilhaEmLotes, type LoteDetectado, type AvisoPlanilha } from '@/lib/parsePlanilhaEmLotes'
 import { avisoIgnoraLinha, sugerirAvaliador, textoDoAviso } from '@/lib/distribuicaoCaixas'
 import { CepasParaEmitir } from '@/components/CepasParaEmitir'
+import { DevolucoesAReceber } from '@/components/DevolucoesAReceber'
 import { CaixaJaEnviadaCard, type CaixaExistenteInfo } from '@/components/CaixaJaEnviadaCard'
 
 interface LoteConferencia extends LoteDetectado {
@@ -325,6 +326,8 @@ export function DistribuicaoCaixasPage() {
       <Passos atual={etapa} />
 
       {(etapa === 1 || etapa === 3) && <CepasParaEmitir />}
+      {/* Fase 23: caixas devolvidas pelos avaliadores, para o Protocolo confirmar o recebimento */}
+      {(etapa === 1 || etapa === 3) && <DevolucoesAReceber />}
 
       {/* ---------------- PASSO 1: escolher a planilha ---------------- */}
       {etapa === 1 && (

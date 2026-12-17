@@ -134,16 +134,18 @@ const TONS = {
  * quase um quarto da tela. Agora aparece só o título numa linha; a lista de
  * nomes abre ao clicar em "Ver lista".
  */
-function FaixaDeAlerta({
+export function FaixaDeAlerta({
   tom,
   titulo,
   linhas,
   onDispensar,
+  link = { to: '/dashboard', label: 'Ver no Dashboard', state: { aba: 'avaliacoes' } },
 }: {
   tom: keyof typeof TONS
   titulo: string
   linhas: { id: string; nome: string; texto: string }[]
   onDispensar: () => void
+  link?: { to: string; label: string; state?: unknown }
 }) {
   const [aberta, setAberta] = useState(false)
   const c = TONS[tom]
@@ -165,11 +167,11 @@ function FaixaDeAlerta({
             <ChevronDown size={13} className={aberta ? 'rotate-180 transition-transform' : 'transition-transform'} />
           </button>
           <Link
-            to="/dashboard"
-            state={{ aba: 'avaliacoes' }}
+            to={link.to}
+            state={link.state}
             className={`text-xs font-medium underline underline-offset-2 ${c.titulo}`}
           >
-            Ver no Dashboard
+            {link.label}
           </Link>
           <button type="button" onClick={onDispensar} className={`shrink-0 ${c.fechar}`} title="Dispensar por hoje">
             <X size={16} />
